@@ -2,7 +2,8 @@ import asyncio
 import logging
 import time
 import threading
-from queue import Queue
+from contextlib import aclosing, closing
+from queue import Empty, Full, Queue
 from typing import AsyncIterator, Optional
 
 from sentence_stream  import SentenceBoundaryDetector
@@ -37,29 +38,55 @@ class PocketTTSEventHandler(AsyncEventHandler):
         return int(time.time() * 1000)
 
     async def _synthesize_audio_chunks(self, text: str, voice_name: str) -> AsyncIterator[bytes]:
-        chunk_queue: Queue[object] = Queue()
+        chunk_queue: Queue[object] = Queue(maxsize=8)
         sentinel = object()
         errors: list[BaseException] = []
+        stopped = threading.Event()
+
+        def put_chunk(chunk: object) -> bool:
+            while not stopped.is_set():
+                try:
+                    chunk_queue.put(chunk, timeout=0.1)
+                    return True
+                except Full:
+                    pass
+            return False
+
+        def get_chunk() -> object:
+            while not stopped.is_set():
+                try:
+                    return chunk_queue.get(timeout=0.1)
+                except Empty:
+                    pass
+            return sentinel
 
         def worker() -> None:
             try:
-                for chunk in self._synthesizer.synthesize(text, voice_name):
-                    chunk_queue.put(chunk)
+                with closing(self._synthesizer.synthesize(text, voice_name)) as chunks:
+                    while not stopped.is_set():
+                        try:
+                            chunk = next(chunks)
+                        except StopIteration:
+                            break
+                        if not put_chunk(chunk):
+                            break
             except BaseException as err:
                 errors.append(err)
             finally:
-                chunk_queue.put(sentinel)
+                put_chunk(sentinel)
 
         thread = threading.Thread(target=worker, daemon=True)
         thread.start()
 
-        while True:
-            chunk = await asyncio.to_thread(chunk_queue.get)
-            if chunk is sentinel:
-                break
-            yield chunk
-
-        await asyncio.to_thread(thread.join)
+        try:
+            while True:
+                chunk = await asyncio.to_thread(get_chunk)
+                if chunk is sentinel:
+                    break
+                yield chunk
+        finally:
+            stopped.set()
+            await asyncio.to_thread(thread.join)
 
         if errors:
             raise errors[0]
@@ -146,13 +173,16 @@ class PocketTTSEventHandler(AsyncEventHandler):
     async def _handle_synthesize(self, synthesize: Synthesize, send_start: bool = True, send_stop: bool = True) -> None:
         voice_name = resolve_voice_name(synthesize, DEFAULT_VOICE)
         _LOGGER.debug("Synthesizing text len=%s with voice=%s", len(synthesize.text), voice_name)
-        sample_rate = self._synthesizer.get_model().sample_rate
+        # Keep draining audio while another worker holds the model lock.
+        model = await asyncio.to_thread(self._synthesizer.get_model)
+        sample_rate = model.sample_rate
 
         if send_start:
             await self.write_event(AudioStart(sample_rate, 2, 1, self._get_timestamp()).event())
 
-        async for chunk in self._synthesize_audio_chunks(self._apply_padding(synthesize.text), voice_name):
-            await self.write_event(AudioChunk(sample_rate, 2, 1, bytes(chunk), self._get_timestamp()).event())
+        async with aclosing(self._synthesize_audio_chunks(self._apply_padding(synthesize.text), voice_name)) as chunks:
+            async for chunk in chunks:
+                await self.write_event(AudioChunk(sample_rate, 2, 1, bytes(chunk), self._get_timestamp()).event())
 
         if send_stop:
             await self.write_event(AudioStop(self._get_timestamp()).event())

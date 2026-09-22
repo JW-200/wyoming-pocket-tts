@@ -26,6 +26,7 @@ Simple Wyoming TTS server using Pocket-TTS.
 - `DEFAULT_VOICE` (default: `(Predefined) Alba (en)`) - Voice used when the client does not request one. ([find other voices](https://github.com/JW-200/wyoming-pocket-tts/blob/main/src/const.py))
 - `VOICE_DIR` (default: `/app/custom_voices/`) - Folder scanned for custom `.safetensors` voices.
 - `PRELOAD_VOICES` (default: same as `DEFAULT_VOICE`) - Comma-separated voice names to preload at startup.
+- `QUANTIZE` (default: `false`) - Enable CPU dynamic int8 model quantization with `-e QUANTIZE=true`.
 - `VOLUME` (default: `1.0`) - Output gain multiplier.
 - `LOG_LEVEL` (default: `INFO`) - Logging verbosity (`DEBUG`, `INFO`, `WARNING`, `ERROR`).
 - `ZEROCONF` (default: `pocket-tts`) - Zeroconf service name shown to Home Assistant discovery.
