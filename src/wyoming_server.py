@@ -6,6 +6,7 @@ from contextlib import aclosing, closing
 from queue import Empty, Full, Queue
 from typing import AsyncIterator, Optional
 
+import emoji
 from sentence_stream  import SentenceBoundaryDetector
 from wyoming.audio import AudioChunk, AudioStart, AudioStop
 from wyoming.event import async_write_event
@@ -121,7 +122,10 @@ class PocketTTSEventHandler(AsyncEventHandler):
                     await self._handle_synthesize(self._synthesize, send_start=(not start_sent), send_stop=True)
                 else:
                     # No final sentence
-                    await self.write_event(AudioStop().event())
+                    if start_sent:
+                        await self._send_audio_stop()
+                    else:
+                        await self.write_event(AudioStop().event())
 
                 return True
 
@@ -171,8 +175,9 @@ class PocketTTSEventHandler(AsyncEventHandler):
             raise err
     
     async def _handle_synthesize(self, synthesize: Synthesize, send_start: bool = True, send_stop: bool = True) -> None:
+        text = emoji.replace_emoji(synthesize.text, replace="")
         voice_name = resolve_voice_name(synthesize, DEFAULT_VOICE)
-        _LOGGER.debug("Synthesizing text len=%s with voice=%s", len(synthesize.text), voice_name)
+        _LOGGER.debug("Synthesizing text len=%s with voice=%s", len(text), voice_name)
         # Keep draining audio while another worker holds the model lock.
         model = await asyncio.to_thread(self._synthesizer.get_model)
         sample_rate = model.sample_rate
@@ -180,13 +185,20 @@ class PocketTTSEventHandler(AsyncEventHandler):
         if send_start:
             await self.write_event(AudioStart(sample_rate, 2, 1, self._get_timestamp()).event())
 
-        async with aclosing(self._synthesize_audio_chunks(self._apply_padding(synthesize.text), voice_name)) as chunks:
-            async for chunk in chunks:
-                await self.write_event(AudioChunk(sample_rate, 2, 1, bytes(chunk), self._get_timestamp()).event())
+        if text.strip():
+            async with aclosing(self._synthesize_audio_chunks(text.strip(), voice_name)) as chunks:
+                async for chunk in chunks:
+                    await self.write_event(AudioChunk(sample_rate, 2, 1, bytes(chunk), self._get_timestamp()).event())
 
         if send_stop:
-            await self.write_event(AudioStop(self._get_timestamp()).event())
+            await self._send_audio_stop(sample_rate)
 
-    def _apply_padding(self, text: str) -> str:
-        text = text.strip()
-        return f". {text} ."
+    async def _send_audio_stop(self, sample_rate: Optional[int] = None) -> None:
+        if sample_rate is None:
+            model = await asyncio.to_thread(self._synthesizer.get_model)
+            sample_rate = model.sample_rate
+
+        # Give playback devices a little extra time to render the last sound.
+        silence = bytes(int(sample_rate * 0.3) * 2)
+        await self.write_event(AudioChunk(sample_rate, 2, 1, silence, self._get_timestamp()).event())
+        await self.write_event(AudioStop(self._get_timestamp()).event())

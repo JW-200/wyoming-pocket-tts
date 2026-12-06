@@ -23,6 +23,13 @@ def discover_custom_voices() -> dict[str, str]:
 
 ALL_VOICES = {**PREDEFINED_VOICES, **discover_custom_voices()}
 
+def voice_languages(voice_name: str) -> list[str]:
+    """Return the language in a predefined voice name; custom voices default to English."""
+    if voice_name in PREDEFINED_VOICES:
+        return [voice_name.rsplit("(", 1)[1].removesuffix(")")]
+
+    return ["en"]
+
 def coerce_voice_name(voice: object | None, default_voice: str) -> str:
     """Normalize a voice value that may be a string, object, or empty."""
     if isinstance(voice, str):

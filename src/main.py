@@ -16,7 +16,7 @@ from const import (
     ZEROCONF_NAME,
     VERSION
 )
-from utils import ALL_VOICES
+from utils import ALL_VOICES, voice_languages
 from wrapper import PocketTTSWrapper
 from wyoming_server import PocketTTSEventHandler
 _LOGGER = logging.getLogger(__name__)
@@ -39,7 +39,7 @@ async def main() -> None:
             ),
             installed=True,
             version=None,
-            languages=["en"],
+            languages=voice_languages(voice_name),
             speakers=None,
         )
         for voice_name in sorted(ALL_VOICES.keys())

@@ -13,6 +13,7 @@ RUN uv add \
     wyoming \
     zeroconf \
     sentence-stream \
+    emoji \
     pocket-tts 
 
 COPY src .
