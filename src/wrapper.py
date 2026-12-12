@@ -6,7 +6,9 @@ from pocket_tts import TTSModel
 from utils import ALL_VOICES
 from const import (
     DEFAULT_VOICE,
+    MODEL_LANGUAGE,
     QUANTIZE,
+    SAMPLER_DECODE_STEPS,
     VOLUME
 )
 
@@ -26,7 +28,10 @@ class PocketTTSWrapper:
         
     def _preload_model(self) -> None:
         """Load the TTS model and pre-load specified voice states."""
-        self._model = TTSModel.load_model(quantize=QUANTIZE)
+        options = {}
+        if SAMPLER_DECODE_STEPS is not None:
+            options["sampler_decode_steps"] = SAMPLER_DECODE_STEPS
+        self._model = TTSModel.load_model(language=MODEL_LANGUAGE, quantize=QUANTIZE, **options)
 
     def _preload_voice_states(self, voices: list) -> None:
         """Pre-load voice states for a list of voices."""

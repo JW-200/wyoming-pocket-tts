@@ -8,6 +8,12 @@ WYOMING_HOST = os.environ.get("WYOMING_HOST", "0.0.0.0")
 WYOMING_PORT = int(os.environ.get("WYOMING_PORT", "10300"))
 
 # TTS Configuration
+MODEL_LANGUAGE = os.environ.get("MODEL_LANGUAGE", "").strip() or None
+SAMPLER_DECODE_STEPS = (
+    int(os.environ["SAMPLER_DECODE_STEPS"]) if "SAMPLER_DECODE_STEPS" in os.environ else None
+)
+if SAMPLER_DECODE_STEPS is not None and SAMPLER_DECODE_STEPS < 1:
+    raise ValueError("SAMPLER_DECODE_STEPS must be at least 1.")
 QUANTIZE = os.environ.get("QUANTIZE", "false").strip().lower() in {"1", "true", "yes", "on"}
 DEFAULT_VOICE = os.environ.get("DEFAULT_VOICE", "(Predefined) Alba (en)")
 VOLUME = float(os.environ.get("VOLUME", "1.0"))
