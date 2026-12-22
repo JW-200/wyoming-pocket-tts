@@ -179,7 +179,7 @@ class PocketTTSEventHandler(AsyncEventHandler):
         voice_name = resolve_voice_name(synthesize, DEFAULT_VOICE)
         _LOGGER.debug("Synthesizing text len=%s with voice=%s", len(text), voice_name)
         # Keep draining audio while another worker holds the model lock.
-        model = await asyncio.to_thread(self._synthesizer.get_model)
+        model = await asyncio.to_thread(self._synthesizer.get_model, voice_name)
         sample_rate = model.sample_rate
 
         if send_start:
@@ -195,7 +195,8 @@ class PocketTTSEventHandler(AsyncEventHandler):
 
     async def _send_audio_stop(self, sample_rate: Optional[int] = None) -> None:
         if sample_rate is None:
-            model = await asyncio.to_thread(self._synthesizer.get_model)
+            voice_name = resolve_voice_name(self._synthesize, DEFAULT_VOICE) if self._synthesize else DEFAULT_VOICE
+            model = await asyncio.to_thread(self._synthesizer.get_model, voice_name)
             sample_rate = model.sample_rate
 
         # Give playback devices a little extra time to render the last sound.
