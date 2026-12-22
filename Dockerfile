@@ -14,6 +14,7 @@ RUN uv add \
     zeroconf \
     sentence-stream \
     emoji \
+    'tokenizers==0.23.3' \
     'pocket-tts>=4.0.1'
 
 COPY src .

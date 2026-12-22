@@ -116,7 +116,7 @@ def main() -> None:
     if not (CONFIGS_DIR / f"{model}.yaml").is_file():
         parser.error(
             f"Pocket TTS {version('pocket-tts')} does not include {model}. "
-            'Run python -m pip install "pocket-tts==4.0.1" in this environment.'
+            'Run python -m pip install "pocket-tts==4.0.1" "tokenizers==0.23.3" in this environment.'
         )
 
     sampler_decode_steps = args.sampler_decode_steps or prompt_sampler_decode_steps(parser) or 1
